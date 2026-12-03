@@ -6,11 +6,13 @@ from sqlalchemy.exc import IntegrityError
 
 from authentication.api_key import api_key_required
 from blueprints.website import create_website_for, update_website_for
+from config import CLIENT_URL
 from models import db
 from models.report import Report
 from models.rules import Rule
 from models.website import Domain, Site, Website
 from services.rules import RuleInputError, active_website_tags, build_rule, serialize_rule
+from services.skill import fix_skill
 from services.scan import (
     queue_site_scan,
     queue_website_scan,
@@ -1036,6 +1038,41 @@ def get_latest_report_by_website(website_id):
 
     reports.sort(key=lambda r: r.url)
     return _render_report_list(website, reports)
+
+
+@api_bp.route('/websites/<int:website_id>/skill', methods=['GET'])
+@api_key_required
+def get_fix_skill_endpoint(website_id):
+    """An agent skill (SKILL.md) for fixing a website's findings.
+
+    Save it as .claude/skills/a11y-fix/SKILL.md in the repository that holds the
+    website's source; a coding agent then fixes the findings there and confirms them
+    with a new scan.
+    ---
+    tags:
+      - Websites
+    parameters:
+      - name: website_id
+        in: path
+        type: integer
+        required: true
+        description: Numeric website ID.
+    responses:
+      200:
+        description: The skill as markdown.
+      401:
+        description: Missing, invalid, or revoked API key.
+      403:
+        description: The key's owner cannot edit this website.
+      404:
+        description: Website not found.
+    """
+    website = db.session.get(Website, website_id)
+    if not website:
+        return jsonify({'error': 'Website not found'}), 404
+    if not website.can_edit(g.api_user):
+        return jsonify({'error': 'Unauthorized'}), 403
+    return Response(fix_skill(website, CLIENT_URL.rstrip('/')), mimetype='text/markdown')
 
 
 @api_bp.route('/websites/<int:website_id>/scan', methods=['POST'])

@@ -20,6 +20,7 @@ import PageLoading from '../../../components/PageLoading';
 import AdminItems from './AdminItems';
 import FixFirst from './FixFirst';
 import NotificationToggle from './NotificationToggle';
+import FixWithAgentButton from './FixWithAgentButton';
 import ScanWebsiteButton from './ScanWebsiteButton';
 import SuppressedElements from './SuppressedElements';
 import WebsiteAdminItems from './WebsiteAdminItems';
@@ -411,7 +412,10 @@ const Website = ({ websiteId, user }: Props) => {
                 }
                 actions={
                     canEdit && (
-                        <ScanWebsiteButton websiteId={websiteId} onComplete={() => mutate()} />
+                        <div className="flex flex-wrap items-center gap-2">
+                            <FixWithAgentButton websiteId={websiteId} />
+                            <ScanWebsiteButton websiteId={websiteId} onComplete={() => mutate()} />
+                        </div>
                     )
                 }
             />

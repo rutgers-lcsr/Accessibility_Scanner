@@ -242,3 +242,30 @@ def test_prompt_text_is_self_contained(app, make_user, make_website):
     website = make_website(make_user())
     prompt = agent_prompt(website, "https://a11y.example.edu", [website.url])
     assert "https://a11y.example.edu/api/v1/websites" in prompt and website.url in prompt
+
+
+def test_fix_skill(client, jwt_header, make_user, make_website, make_api_key):
+    owner = make_user("owner")
+    other = make_user("other")
+    website = make_website(owner)
+    url = f"/api/websites/{website.id}/skill/"
+    assert client.get(url, headers=jwt_header(other)).status_code == 403
+
+    body = client.get(url, headers=jwt_header(owner)).get_json()
+    skill = body["skill"]
+    assert skill.startswith("---\nname: a11y-fix\n")
+    assert website.url in skill
+    assert f"/api/v1/websites/{website.id}/report?format=agent" in skill
+    assert f"/api/v1/websites/{website.id}/scan" in skill
+    assert "$A11Y_API_KEY" in skill and "$A11Y_API_KEY" in body["install"]
+    assert f"/api/v1/websites/{website.id}/skill -o .claude/skills/a11y-fix/SKILL.md" in body["install"]
+
+    _, token = make_api_key(owner)
+    _, other_token = make_api_key(other)
+    api_url = f"/api/v1/websites/{website.id}/skill"
+    response = client.get(api_url, headers={"X-API-Key": token})
+    assert response.status_code == 200 and response.mimetype == "text/markdown"
+    assert response.get_data(as_text=True) == skill
+    assert client.get(api_url, headers={"X-API-Key": other_token}).status_code == 403
+    assert client.get(api_url).status_code == 401
+    assert client.get("/api/v1/websites/999999/skill", headers={"X-API-Key": token}).status_code == 404
