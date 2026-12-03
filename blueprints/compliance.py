@@ -345,25 +345,22 @@ def get_review_prompt(website_id):
     return jsonify({'pages': pages, 'prompt': agent_prompt(website, CLIENT_URL.rstrip('/'), pages)}), 200
 
 
-@compliance_bp.route('/websites/<int:website_id>/skill/', methods=['GET'])
+@compliance_bp.route('/websites/skill/', methods=['GET'])
 @jwt_required()
-def get_fix_skill(website_id):
+def get_fix_skill():
     """
-    An agent skill (SKILL.md) that fixes this website's findings from its source
-    repository, and the command that installs it (people who can edit the website).
+    The agent skill (SKILL.md) that fixes a website's findings from its source
+    repository, and the command that downloads it. The same file serves every website
+    and every agent; an API key decides which websites it can work on.
     ---
     tags:
         - Websites
     """
-    website, error = _website(website_id, edit=True)
-    if error:
-        return error
     base = CLIENT_URL.rstrip('/')
-    folder = f'.claude/skills/{SKILL_NAME}'
     return jsonify({
         'name': SKILL_NAME,
         'key_variable': KEY_VARIABLE,
-        'skill': fix_skill(website, base),
-        'install': f'mkdir -p {folder} && curl -fsS -H "X-API-Key: ${KEY_VARIABLE}" '
-                   f'{base}/api/v1/websites/{website.id}/skill -o {folder}/SKILL.md',
+        'skill': fix_skill(base),
+        'install': f'mkdir -p {SKILL_NAME} && curl -fsS -H "X-API-Key: ${KEY_VARIABLE}" '
+                   f'{base}/api/v1/skill -o {SKILL_NAME}/SKILL.md',
     }), 200

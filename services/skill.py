@@ -1,29 +1,32 @@
-"""An agent skill that fixes a website's accessibility findings.
+"""An agent skill that fixes accessibility findings in a website's source.
 
-The owner saves the text as ``SKILL.md`` in their site's repository (or hands it to any
-coding agent as instructions). The agent then reads the findings from the token API,
-fixes them in the site's source, and asks for a new scan to confirm.
+One file for every website and every agent: plain instructions and curl calls, with the
+front matter of the open Agent Skills format (SKILL.md) for agents that load skills.
+The agent works out which website a repository belongs to, reads the findings from the
+token API, fixes them in the source, and asks for a new scan to confirm.
 """
-from models.website import Website
 
 SKILL_NAME = 'a11y-fix'
 KEY_VARIABLE = 'A11Y_API_KEY'
 
 
-def fix_skill(website: Website, api_base: str) -> str:
-    """SKILL.md for fixing ``website`` from the repository that holds its source."""
+def fix_skill(api_base: str) -> str:
+    """SKILL.md for fixing any website the API key's owner can edit."""
     api = f'{api_base}/api/v1'
     auth = f'-H "X-API-Key: ${KEY_VARIABLE}"'
     return f"""---
 name: {SKILL_NAME}
-description: Fix the accessibility problems the accessibility scanner found on {website.url}, in this repository's source, and confirm the fixes with a new scan. Use when asked to fix accessibility, a11y or WCAG issues on this site, or to work through its accessibility report.
+description: Fix the accessibility problems that the accessibility scanner at {api_base} found on a website, in the repository that holds the website's source, and confirm the fixes with a new scan. Use when asked to fix accessibility, a11y or WCAG issues on a site, or to work through its accessibility report. Works for one website or several.
 ---
 
-# Fix the accessibility findings for {website.url}
+# Fix a website's accessibility findings
 
-The accessibility scanner at {api_base} scans the **live** site {website.url} and
-records each problem (rule, impact, failing element). This repository holds the site's
-source. Your job: fix the problems in the source, then confirm with a new scan.
+The accessibility scanner at {api_base} scans **live** websites and records each
+problem (rule, impact, failing element). You are in a repository that holds the source
+of one or more of those websites. Your job: fix the problems in the source, then
+confirm with a new scan.
+
+Everything here is plain HTTP; use `curl` or any HTTP client you have.
 
 ## Before you start
 
@@ -32,15 +35,35 @@ source. Your job: fix the problems in the source, then confirm with a new scan.
   Never write the key into a file, a commit, or your output.
 - Work on a new branch. Do not push, merge, or deploy unless the owner asks you to.
 
-## 1. Get the findings
+## 1. Find the website
+
+If the owner named a website or gave a URL, use it. Otherwise work out which live
+site this repository is published as: look for a CNAME file, a site or base URL in the
+configuration, deploy settings, or the README. Then look it up:
 
 ```
-curl -s {auth} "{api}/websites/{website.id}/report?format=agent"
+curl -s {auth} "{api}/websites?host=<hostname>"
+curl -s {auth} "{api}/websites?search=<part of the URL>"
+```
+
+Each item has an `id` and a `url`. The list also contains public websites the owner
+does not manage, so do not guess: if no website matches, or more than one could, show
+the owner the candidates and ask. Use the `id` as `<website_id>` below.
+
+Several websites: a repository can publish more than one (for example a main site and
+a subsite), and the owner may ask for all of their sites. Do steps 2 to 4 for one
+website at a time, with its own commits, and keep the results apart in the report. In
+another repository, start again from this step.
+
+## 2. Get the findings
+
+```
+curl -s {auth} "{api}/websites/<website_id>/report?format=agent"
 ```
 
 This returns markdown: one section per rule with its impact, the pages affected, and
-each failing element's CSS selector and HTML. Add `?format=json` instead for the same
-data as JSON. If it lists no issues, say so and stop.
+each failing element's CSS selector and HTML. Use `format=json` for the same data as
+JSON. If it lists no issues, say so and go to the next website.
 
 For how to fix a rule, read its guide (no key needed; 404 means there is no guide, so
 use the `Reference` link in the findings):
@@ -49,7 +72,7 @@ use the `Reference` link in the findings):
 curl -s {api_base}/api/guides/<rule-id>/
 ```
 
-## 2. Fix them in the source
+## 3. Fix them in the source
 
 Work from critical to serious to moderate to minor.
 
@@ -72,25 +95,28 @@ Work from critical to serious to moderate to minor.
   List these with what the owner has to do.
 - If the project has a build, linter, or tests, run them before you finish.
 
-## 3. Confirm
+## 4. Confirm
 
 The scanner only sees the deployed site. If you can run the site locally and have a
 browser, check your changes there first. Once the owner has deployed, ask for a scan:
 
 ```
-curl -s -X POST {auth} {api}/websites/{website.id}/scan
+curl -s -X POST {auth} {api}/websites/<website_id>/scan
 curl -s {auth} {api}/scans/<task_id>
 ```
 
-The first call returns `task_id`. Poll the second every 30 seconds until `state` is
+The first call returns `task_id`; a 403 means the key's owner may not scan this
+website, so stop and tell the owner. Poll the second every 30 seconds until `state` is
 `SUCCESS` (or `FAILURE`); a scan of a large site takes several minutes, and scan
-requests are limited to 5 a minute. Then get the findings again as in step 1. Fix what
+requests are limited to 5 a minute. Then get the findings again as in step 2. Fix what
 remains and repeat; stop when a round fixes nothing new.
 
 If the changes are not deployed yet, do not scan: say that the fixes are unconfirmed
 until the site is deployed and scanned.
 
-## 4. Report to the owner
+## 5. Report to the owner
+
+For each website:
 
 - Fixed: each rule, what you changed and in which file.
 - Needs the owner: proposed alt text and labels to confirm, colours changed, and

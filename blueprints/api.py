@@ -1040,39 +1040,24 @@ def get_latest_report_by_website(website_id):
     return _render_report_list(website, reports)
 
 
-@api_bp.route('/websites/<int:website_id>/skill', methods=['GET'])
+@api_bp.route('/skill', methods=['GET'])
 @api_key_required
-def get_fix_skill_endpoint(website_id):
-    """An agent skill (SKILL.md) for fixing a website's findings.
+def get_fix_skill_endpoint():
+    """An agent skill (SKILL.md) for fixing a website's findings in its source.
 
-    Save it as .claude/skills/a11y-fix/SKILL.md in the repository that holds the
-    website's source; a coding agent then fixes the findings there and confirms them
-    with a new scan.
+    Plain instructions any coding agent can follow, in the Agent Skills format. Save
+    it as a11y-fix/SKILL.md in the agent's skills folder, or tell the agent to follow
+    the file. It covers every website the key's owner can edit.
     ---
     tags:
       - Websites
-    parameters:
-      - name: website_id
-        in: path
-        type: integer
-        required: true
-        description: Numeric website ID.
     responses:
       200:
         description: The skill as markdown.
       401:
         description: Missing, invalid, or revoked API key.
-      403:
-        description: The key's owner cannot edit this website.
-      404:
-        description: Website not found.
     """
-    website = db.session.get(Website, website_id)
-    if not website:
-        return jsonify({'error': 'Website not found'}), 404
-    if not website.can_edit(g.api_user):
-        return jsonify({'error': 'Unauthorized'}), 403
-    return Response(fix_skill(website, CLIENT_URL.rstrip('/')), mimetype='text/markdown')
+    return Response(fix_skill(CLIENT_URL.rstrip('/')), mimetype='text/markdown')
 
 
 @api_bp.route('/websites/<int:website_id>/scan', methods=['POST'])

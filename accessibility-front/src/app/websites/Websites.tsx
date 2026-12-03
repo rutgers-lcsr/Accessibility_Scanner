@@ -21,6 +21,7 @@ import {
 import Content from '@/components/Content';
 import { formatDate } from 'date-fns';
 import Link from 'next/link';
+import FixWithAgentButton from './components/FixWithAgentButton';
 import CreateWebsite from './modals/createWebsite';
 type Props = {
     user: PublicUser | null;
@@ -171,6 +172,7 @@ function Websites({ user }: Props) {
                 >
                     <Flex gap="middle" align="center">
                         <CreateWebsite user={user} />
+                        {user && <FixWithAgentButton />}
                         <Select
                             className="w-96"
                             placeholder="Filter by category"

@@ -413,7 +413,7 @@ const Website = ({ websiteId, user }: Props) => {
                 actions={
                     canEdit && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <FixWithAgentButton websiteId={websiteId} />
+                            <FixWithAgentButton />
                             <ScanWebsiteButton websiteId={websiteId} onComplete={() => mutate()} />
                         </div>
                     )
