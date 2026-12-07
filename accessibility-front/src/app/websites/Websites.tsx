@@ -170,7 +170,7 @@ function Websites({ user }: Props) {
                     gap="small"
                     style={{ minWidth: '300px', marginBottom: '16px' }}
                 >
-                    <Flex gap="middle" align="center">
+                    <Flex gap="middle" align="center" justify="end" wrap>
                         <CreateWebsite user={user} />
                         {user && <FixWithAgentButton />}
                         <Select
