@@ -15,6 +15,9 @@ from utils.urls import get_netloc, get_website_url, is_safe_target
 
 ACCESSIBILITY_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.3 LCSRAccessibility/1.0"
 
+# What the browser may call a document (document.contentType) that is audited as a page.
+HTML_CONTENT_TYPES = ('text/html', 'application/xhtml+xml')
+
 
 async def block_non_public_targets(route):
     """Playwright route handler: abort any request whose host is not public.
@@ -44,6 +47,7 @@ class AccessibilityReport(TypedDict, total=False):
     url: str
     response_code: int
     error: str
+    not_a_page: bool  # set with ``error`` when the URL is a script, text file, etc.
     base_url: str
     report: AxeReport
     links: List[str]
@@ -110,6 +114,14 @@ async def generate_report(browser: Browser, website: str = "https://cs.rutgers.e
             # A page that redirected to another host must not be audited under this URL.
             if not _same_host(page.url, website):
                 result['error'] = f"Redirected off-site to {page.url}"
+                return result
+            # Scripts, text and JSON files are shown inside an HTML wrapper the browser
+            # generates; auditing it reports problems the site does not have. Ask the browser
+            # rather than the Content-Type header, so HTML served without one is still audited.
+            content_type = await page.evaluate("document.contentType")
+            if content_type not in HTML_CONTENT_TYPES:
+                result['error'] = f"Not a web page ({content_type})"
+                result['not_a_page'] = True
                 return result
             await wait_for_page_settled(page)
 

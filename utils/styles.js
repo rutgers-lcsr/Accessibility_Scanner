@@ -654,35 +654,36 @@ function makeAiPrompt(injection, element) {
 const TOOLTIP_GAP = 6;
 const VIEWPORT_MARGIN = 8;
 const TOOLTIP_MAX_HEIGHT = 400;
+const TOOLTIP_MIN_HEIGHT = 120;
 // Show the tooltip under the element, or above it when there is more room there, and
-// never taller than that room. It lives in the body, so no ancestor's overflow can clip
-// it, and it is placed in document coordinates so it stays with the element as the
-// page scrolls.
+// never taller than that room. An element that fills the window (<html>, the page's main
+// wrapper) leaves no room on either side, so the tooltip then goes over it: it is always
+// kept inside the window. It lives in the body, so no ancestor's overflow can clip it.
 function placeTooltip(tooltip, element) {
     const rect = element.getBoundingClientRect();
     tooltip.style.display = 'block';
     tooltip.style.visibility = 'hidden';
     tooltip.style.maxHeight = '';
-    const offscreen = rect.bottom < 0 || rect.top > window.innerHeight;
+    tooltip.style.top = '0';
+    tooltip.style.left = '0';
     const spaceBelow = window.innerHeight - rect.bottom - TOOLTIP_GAP - VIEWPORT_MARGIN;
     const spaceAbove = rect.top - TOOLTIP_GAP - VIEWPORT_MARGIN;
-    const below = offscreen || tooltip.offsetHeight <= spaceBelow || spaceBelow >= spaceAbove;
-    const room = offscreen ? TOOLTIP_MAX_HEIGHT : Math.max(below ? spaceBelow : spaceAbove, 120);
+    const below = tooltip.offsetHeight <= spaceBelow || spaceBelow >= spaceAbove;
+    const windowRoom = window.innerHeight - 2 * VIEWPORT_MARGIN;
+    const sideRoom = below ? spaceBelow : spaceAbove;
+    const room = sideRoom < TOOLTIP_MIN_HEIGHT ? windowRoom : Math.min(sideRoom, windowRoom);
     tooltip.style.maxHeight = `${Math.min(TOOLTIP_MAX_HEIGHT, room)}px`;
     const height = tooltip.offsetHeight;
     const width = tooltip.offsetWidth;
-    const viewportTop = below ? rect.bottom + TOOLTIP_GAP : rect.top - TOOLTIP_GAP - height;
+    const wantedTop = below ? rect.bottom + TOOLTIP_GAP : rect.top - TOOLTIP_GAP - height;
+    const viewportTop = Math.max(VIEWPORT_MARGIN, Math.min(wantedTop, window.innerHeight - height - VIEWPORT_MARGIN));
     const viewportLeft = Math.max(VIEWPORT_MARGIN, Math.min(rect.left, window.innerWidth - width - VIEWPORT_MARGIN));
-    // The tooltip's containing block is the page, unless the body is positioned or
-    // transformed, in which case it is the body's box.
-    const body = document.body;
-    const bodyStyle = window.getComputedStyle(body);
-    const bodyIsOrigin = bodyStyle.position !== 'static' || bodyStyle.transform !== 'none';
-    const bodyRect = body.getBoundingClientRect();
-    const originTop = bodyIsOrigin ? bodyRect.top + body.clientTop : -window.scrollY;
-    const originLeft = bodyIsOrigin ? bodyRect.left + body.clientLeft : -window.scrollX;
-    tooltip.style.top = `${viewportTop - originTop}px`;
-    tooltip.style.left = `${viewportLeft - originLeft}px`;
+    // Where top/left 0 puts the tooltip depends on the page's own positioning, so measure
+    // it, leaving out the offset of the fade-in animation.
+    const origin = tooltip.getBoundingClientRect();
+    const fadeOffset = new DOMMatrix(window.getComputedStyle(tooltip).transform).m42;
+    tooltip.style.top = `${viewportTop - (origin.top - fadeOffset)}px`;
+    tooltip.style.left = `${viewportLeft - origin.left}px`;
     tooltip.style.visibility = '';
 }
 function createToolTip(injections, element, selector) {
@@ -750,6 +751,14 @@ function createToolTip(injections, element, selector) {
     // The tooltip lives at the document level (see placeTooltip), not inside the
     // element, where an ancestor's overflow could clip it.
     document.body.appendChild(tooltip);
+    // Keep an open tooltip in the window as the page scrolls or the window is resized
+    const keepInView = () => {
+        if (currentFocus === tooltip) {
+            placeTooltip(tooltip, element);
+        }
+    };
+    window.addEventListener('scroll', keepInView, { passive: true });
+    window.addEventListener('resize', keepInView);
     // Position the tooltip on hover
     element.addEventListener('mouseenter', (event) => {
         event.stopPropagation();
