@@ -137,7 +137,13 @@ async def process_website(name: int, ace_config:str, tags:List[str], browser, qu
                 await asyncio.sleep(limits['crawl_delay'])
 
             res = await generate_report(browser, website=site, tags=tags, ace_config=ace_config)
-            
+
+            # A linked script or text file is not a page: leave it out of the results so the
+            # cleanup drops it if an earlier scan recorded it. A start page is reported as failed.
+            if res.get('not_a_page') and (depths or {}).get(site, 0) > 0:
+                log_message(f"[Worker {name}] Skipping {site}: {res['error']}", 'info')
+                continue
+
             if 'error' in res and res['error'] is not None:
                 log_message(f"[Worker {name}] Error for {site}: {res['error']}", 'error')
                 # Record the failure on the page so the UI can show why it has no new
